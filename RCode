@@ -113,9 +113,14 @@ str(my.data)
 my.data$Treatment <- factor(my.data$Treatment, 
                             levels=c("Control", "Zero", "MinusFour"),
                             labels=c("4°C", "0°C", "-4°C"))
+#exclude copulations < 30 minutes
+model.data <- subset(my.data, my.data$Copulation.duration..min.>29)
+
+#latency stats are focused only on day 1 because almost all copulating beetles mated on day 1
+#day 2 and 3 latency are therefore not super meaningful
 
 #latency one-way ANOVA
-my.model <- glm(Latency..min.~Treatment, data=my.data)
+my.model <- glm(Latency..min.~Treatment, data=model.data)
 anova(my.model)
 #Analysis of Deviance Table
 #
@@ -126,12 +131,16 @@ anova(my.model)
 #Terms added sequentially (first to last)
 #
 #
-#          Df Deviance Resid. Df Resid. Dev     F Pr(>F)
-#NULL                         16     304526             
-#Treatment  2    22742        14     281784 0.565 0.5808
+#          Df Deviance Resid. Df Resid. Dev      F Pr(>F)
+#NULL                         13     179921              
+#Treatment  2    500.6        11     179421 0.0153 0.9848
+
+#copulation duration stats are focused only on day 1 because longer copulations
+#(more than 4 hours) that naturally occurred on day 1 would not have been
+#adequately captured on days 2 and 3 (4 hour observation periods)
 
 #copulation duration one-way ANOVA
-my.model <- glm(Copulation.duration..min.~Treatment, data=my.data)
+my.model <- glm(Copulation.duration..min.~Treatment, data=model.data)
 anova(my.model)
 #Analysis of Deviance Table
 #
@@ -143,63 +152,8 @@ anova(my.model)
 #
 #
 #          Df Deviance Resid. Df Resid. Dev      F Pr(>F)
-#NULL                         16     300906              
-#Treatment  2   3688.2        14     297218 0.0869 0.9173
-
-###comparisons across time (and treatment) in 4 h observations periods
-
-my.data <- read.csv("LatencyAndCopulation4h.csv")
-str(my.data)
-my.data$Treatment <- factor(my.data$Treatment, 
-                            levels=c("Control", "Zero", "MinusFour"),
-                            labels=c("4°C", "0°C", "-4°C"))
-my.data$Observation.Day <- as.factor(my.data$Observation.Day)
-
-#remove blank lines
-NAs <- which(is.na(my.data$Latency..min.))
-my.data <- my.data[-NAs,]
-
-#latency two-way ANOVA
-my.model <- glm(Latency..min.~Treatment*Observation.Day, data=my.data)
-anova(my.model)
-
-#Analysis of Deviance Table
-#
-#Model: gaussian, link: identity
-#
-#Response: Latency..min.
-#
-#Terms added sequentially (first to last)
-#
-#
-#                          Df Deviance Resid. Df Resid. Dev      F  Pr(>F)  
-#NULL                                         30     180310                 
-#Treatment                  2    40297        28     140012 4.2617 0.02727 *
-#Observation.Day            2    23553        26     116459 2.4909 0.10589  
-#Treatment:Observation.Day  4    12445        22     104014 0.6581 0.62756  
-#---
-#  Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
-
-
-#copulation duration two-way ANOVA
-my.model <- glm(Copulation.duration..min.~Treatment*Observation.Day, data=my.data)
-anova(my.model)
-#Analysis of Deviance Table
-#
-#Model: gaussian, link: identity
-#
-#Response: Copulation.duration..min.
-#
-#Terms added sequentially (first to last)
-#
-#
-#                          Df Deviance Resid. Df Resid. Dev      F   Pr(>F)   
-#NULL                                         30     427568                   
-#Treatment                  2    35382        28     392185 1.8099 0.187210   
-#Observation.Day            2   135985        26     256200 6.9559 0.004561 **
-#Treatment:Observation.Day  4    41153        22     215047 1.0525 0.403173   
-#---
-#  Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#NULL                         13     213943              
+#Treatment  2    19530        11     194413 0.5525 0.5907
 
 ##################################################################
 ##                                                              ##
@@ -254,3 +208,46 @@ anova(my.model)
 #NULL                         44     11.502              
 #Treatment  2  0.11779        42     11.384 0.2173 0.8056
 
+### PRINCIPAL COMPONENTS ANALYSIS
+
+PCA.data <- my.data
+head(PCA.data)
+
+PCA <- prcomp(~Glycerol + Inositol + Proline + Trehalose, data = PCA.data)
+
+pca_importance <- data.frame(summary(PCA)$importance)
+PC1 <- round(100 * pca_importance[2, 1])
+PC2 <- round(100 * pca_importance[2, 2])
+
+library(ggplot2)
+library(factoextra)
+
+MyTheme <- theme_bw() +
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,vjust = 0, face = 'plain', size = 10),
+    plot.subtitle = element_text(
+      size = 10, hjust = 0.5, face = "italic", color = "black"),
+    axis.text = element_text(face = "plain", size = 10, color = "black"),
+    axis.title = element_text(face = "plain", size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8, r = 20, b = 0, l = 0)),
+    axis.title.y = element_text(margin = margin(t = 0, r = 6, b = 0, l = 0)),
+    panel.border = element_rect( fill = NA, colour = "black", linewidth = 0.5),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    legend.position = "right"
+  )
+
+fviz_pca_ind(PCA, geom="point",
+                col.ind = PCA.data$Treatment,
+                palette = c("#999999", "#009E73", "#0072B2"),
+                col.var = "black",
+                addEllipses = TRUE, # Concentration ellipses
+                ellipse.type = "confidence",
+                legend.title = "Treatment",
+                repel = TRUE,
+                xlim=c(-5,5), ylim=c(-2,2)) +
+  MyTheme + 
+  xlab(paste0("PC1: ", PC1, "% of variance")) +
+  ylab(paste0("PC2: ", PC2, "% of variance")) + 
+  ggtitle(expression("Cryoprotectants PCA"))
